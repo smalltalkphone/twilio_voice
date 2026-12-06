@@ -74,6 +74,21 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
         
         //super.init(coder: aDecoder)
         super.init()
+
+        // Hand the SDK THIS audio device, before it does anything else (Twilio:
+        // "the device must be set before performing any other actions with the
+        // SDK, such as connecting a Call, or accepting an incoming Call").
+        //
+        // Until this line the plugin built `audioDevice` and toggled it from
+        // the CallKit callbacks below, but never gave it to the SDK, so the SDK
+        // ran its own default device, always enabled, which CallKit's audio
+        // session callbacks never touched. With the app in front that device
+        // can start audio on its own, so answering worked. With the iPhone
+        // LOCKED the app is in the background, where only CallKit may start a
+        // call's audio, so accepting from the lock screen did not connect and
+        // the Smalltalk phone kept ringing (smalltalk_app, 2026-12-06).
+        // Upstream made the same fix (cybex-dev/twilio_voice 89b9242).
+        TwilioVoiceSDK.audioDevice = audioDevice
         callObserver.setDelegate(self, queue: DispatchQueue.main)
         
         callKitProvider.setDelegate(self, queue: nil)
@@ -650,6 +665,17 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
     func isCallActive(uuid: UUID) -> Bool {
         return activeCalls[uuid] != nil
     }
+
+    /// Whether one of OUR calls other than `uuid` is still live in CallKit.
+    /// If so, CallKit's audio session is already active and will not be
+    /// activated again for the new call, so the audio device must stay on.
+    /// Otherwise it waits, off, for `provider(_:didActivate:)`.
+    private func hasOtherCalls(besides uuid: UUID) -> Bool {
+        let ownUUIDs: [UUID] = [self.call?.uuid, self.callInvite?.uuid].compactMap { $0 }
+        return callObserver.calls.contains { c in
+            !c.hasEnded && c.uuid != uuid && ownUUIDs.contains(c.uuid)
+        }
+    }
     
     func incomingPushHandled() {
         if let completion = self.incomingPushCompletionCallback {
@@ -951,8 +977,11 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
     
     public func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
         self.sendPhoneCallEvents(description: "LOG|provider:performStartCallAction:", isError: false)
-        
-        
+
+        // Audio starts when CallKit activates the session (didActivate below),
+        // never before: the device stays off until then.
+        audioDevice.isEnabled = hasOtherCalls(besides: action.callUUID)
+
         provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: Date())
         
         self.performVoiceCall(uuid: action.callUUID, client: "") { (success) in
@@ -968,13 +997,19 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
     
     public func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         self.sendPhoneCallEvents(description: "LOG|provider:performAnswerCallAction:", isError: false)
-        
-        
+
+        // The same rule as an outgoing call: off until CallKit's session is
+        // active. This is the lock-screen answer's path.
+        audioDevice.isEnabled = hasOtherCalls(besides: action.callUUID)
+
         self.performAnswerVoiceCall(uuid: action.callUUID) { (success) in
             if success {
                 self.sendPhoneCallEvents(description: "LOG|provider:performAnswerVoiceCall() successful", isError: false)
             } else {
                 self.sendPhoneCallEvents(description: "LOG|provider:performAnswerVoiceCall() failed:", isError: false)
+                // Take the call off the lock screen rather than leave CallKit
+                // showing a call that is not there.
+                provider.reportCall(with: action.callUUID, endedAt: Date(), reason: .failed)
             }
         }
         
@@ -1118,7 +1153,7 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
             }
             self.sendPhoneCallEvents(description: "LOG|performAnswerVoiceCall: answering call", isError: false)
             let theCall = ci.accept(options: acceptOptions, delegate: self)
-            self.sendPhoneCallEvents(description: "Answer|\(theCall.from!)|\(theCall.to!)|Incoming\(formatCustomParams(params: ci.customParameters))", isError:false)
+            self.sendPhoneCallEvents(description: "Answer|\(theCall.from ?? "")|\(theCall.to ?? "")|Incoming\(formatCustomParams(params: ci.customParameters))", isError:false)
             self.call = theCall
             self.callKitCompletionCallback = completionHandler
             self.callInvite = nil
@@ -1129,6 +1164,7 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
             }
         } else {
             self.sendPhoneCallEvents(description: "LOG|No CallInvite matches the UUID", isError: false)
+            completionHandler(false)
         }
     }
     
