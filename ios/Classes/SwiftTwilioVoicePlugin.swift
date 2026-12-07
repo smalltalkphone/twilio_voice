@@ -53,6 +53,17 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
     
     private var activeCalls: [UUID: CXCall] = [:]
     
+    /// Smalltalk: VoIP pushes that are not Twilio's (Telnyx's, while the app
+    /// moves providers) go here instead of being dropped. iOS 13+ ends an
+    /// app that takes a VoIP push without reporting a call to CallKit, so a
+    /// handler must report one (or end it) before calling `completion`.
+    /// Set by the host app before any push can arrive (AppDelegate launch).
+    public static var onOtherVoipPush: ((PKPushPayload, @escaping () -> Void) -> Void)?
+
+    /// Smalltalk: every PushKit VoIP token this plugin's registry receives,
+    /// so another calling SDK on the same app can register the same token.
+    public static var onVoipToken: ((Data) -> Void)?
+
     static var appName: String {
         get {
             return (Bundle.main.infoDictionary!["CFBundleName"] as? String) ?? "Define CFBundleName"
@@ -513,7 +524,10 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
         if (type != .voIP) {
             return
         }
-        
+
+        // Before the unchanged-token guard: the other SDK needs it every launch.
+        SwiftTwilioVoicePlugin.onVoipToken?(credentials.token)
+
         guard registrationRequired() || deviceToken != credentials.token else {
             self.sendPhoneCallEvents(description: "LOG|pushRegistry:didUpdatePushCredentials device token unchanged, no update needed.", isError: true)
             return
@@ -635,7 +649,13 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
 //        self.incomingPushCompletionCallback = completion
         
         if (type == PKPushType.voIP) {
-            TwilioVoiceSDK.handleNotification(payload.dictionaryPayload, delegate: self, delegateQueue: nil)
+            let handled = TwilioVoiceSDK.handleNotification(payload.dictionaryPayload, delegate: self, delegateQueue: nil)
+            // Not Twilio's: hand it to the host app, which reports it to
+            // CallKit and calls completion itself.
+            if !handled, let other = SwiftTwilioVoicePlugin.onOtherVoipPush {
+                other(payload, completion)
+                return
+            }
         }
         
         if let version = Float(UIDevice.current.systemVersion), version < 13.0 {
