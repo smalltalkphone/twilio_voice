@@ -621,10 +621,13 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
                 self.sendPhoneCallEvents(description: "LOG|Successfully unregistered from VoIP push notifications.", isError: false)
             }
         }
-        //UserDefaults.standard.removeObject(forKey: kCachedDeviceToken)
-        
-        // Remove the cached binding as credentials are invalidated
-        //UserDefaults.standard.removeObject(forKey: kCachedBindingDate)
+        // The device token stays cached so a sign-in on this launch can still
+        // register. The binding date and the access token go (smalltalk_app
+        // #2345): left behind, a PushKit token update after sign-out would
+        // re-register the signed-out login, and the stale date would skip
+        // the next login's registration for up to 182 days.
+        self.accessToken = nil
+        UserDefaults.standard.removeObject(forKey: kCachedBindingDate)
     }
     
     /**
@@ -1208,7 +1211,10 @@ public class SwiftTwilioVoicePlugin: NSObject, FlutterPlugin,  FlutterStreamHand
     }
     
     private func sendPhoneCallEvents(description: String, isError: Bool) {
-        NSLog(description)
+        // No NSLog here (smalltalk_app #2342): these strings carry the VoIP
+        // token, numbers and caller names, and NSLog reaches the device log in
+        // release builds. Passing the string as the format was also a crash
+        // on a '%' in a caller name. The host app logs these events, scrubbed.
         
         if isError
         {

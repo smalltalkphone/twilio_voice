@@ -369,7 +369,9 @@ open class TVCallConnection(
 
     override fun onExtrasChanged(extras: Bundle?) {
         super.onExtrasChanged(extras)
-        Log.i(TAG, "onExtrasChanged: onExtrasChanged " + extras.toString())
+        // Keys only, never values: the bundle can hold the access token and
+        // numbers (smalltalk_app #2343). The keys are logged below.
+        Log.i(TAG, "onExtrasChanged")
         extras?.let {
             val set = it.keySet()
             set.forEach {

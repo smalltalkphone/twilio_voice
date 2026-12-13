@@ -681,8 +681,10 @@ class TVConnectionService : ConnectionService() {
         // Setup connection UI parameters
         connection.setInitializing()
 
-        // Apply extras
-        connection.extras = request.extras
+        // Apply extras, minus the outgoing params: they hold the access token
+        // and the numbers, and connection extras are logged and shared with
+        // Telecom (smalltalk_app #2343). Everything they carry was read above.
+        connection.extras = request.extras?.let { Bundle(it).apply { remove(EXTRA_OUTGOING_PARAMS) } }
 
         startForegroundService()
 

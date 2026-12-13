@@ -144,6 +144,6 @@ object TVMissedCallNotification {
         }.build()
 
         nm.notify(NOTIFICATION_ID, n)
-        Log.d(TAG, "show: posted missed-call notification ($count) for $from")
+        Log.d(TAG, "show: posted missed-call notification ($count)")
     }
 }
