@@ -54,7 +54,9 @@ class VoiceFirebaseMessagingService : FirebaseMessagingService(), MessageListene
         val intent = Intent(ACTION_NEW_TOKEN).also {
             it.putExtra(EXTRA_FCM_TOKEN, token)
         }
-        sendBroadcast(intent)
+        // In-app only (smalltalk_app #2344): a plain sendBroadcast handed the
+        // FCM token to any app on the phone listening for this action.
+        LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(intent)
     }
 
     /**
@@ -64,8 +66,8 @@ class VoiceFirebaseMessagingService : FirebaseMessagingService(), MessageListene
      */
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         Log.d(TAG, "Received onMessageReceived()")
-        Log.d(TAG, "Bundle data: " + remoteMessage.data)
-        Log.d(TAG, "From: " + remoteMessage.from)
+        // Not the payload or sender: they carry numbers and caller names, and
+        // logcat keeps them in release builds (smalltalk_app #2343).
         // If application is running in the foreground use local broadcast to handle message.
         // Otherwise use the background isolate to handle message.
         if (remoteMessage.data.isNotEmpty()) {
@@ -82,12 +84,9 @@ class VoiceFirebaseMessagingService : FirebaseMessagingService(), MessageListene
     override fun onCallInvite(callInvite: CallInvite) {
         Log.d(
             TAG,
-            "onCallInvite: {\n\t" +
-                    "CallSid: ${callInvite.callSid}, \n\t" +
-                    "From: ${callInvite.from}, \n\t" +
-                    "To: ${callInvite.to}, \n\t" +
-                    "Parameters: ${callInvite.customParameters.entries.joinToString { "${it.key}:${it.value}" }},\n\t" +
-                    "}"
+            // CallSid only: From, To and the custom parameters (the caller's
+            // name) are personal data (smalltalk_app #2343).
+            "onCallInvite: CallSid: ${callInvite.callSid}"
         )
         // Get TelecomManager instance
         val tm = applicationContext.getSystemService(Context.TELECOM_SERVICE) as TelecomManager

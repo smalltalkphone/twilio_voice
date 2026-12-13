@@ -281,7 +281,7 @@ object TVIncomingCallNotification {
 
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(NOTIFICATION_ID, n)
-        Log.d(TAG, "show: posted incoming-call notification for $from")
+        Log.d(TAG, "show: posted incoming-call notification")
     }
 
     /**

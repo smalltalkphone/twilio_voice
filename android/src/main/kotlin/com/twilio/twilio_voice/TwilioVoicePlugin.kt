@@ -648,7 +648,7 @@ class TwilioVoicePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamH
                     )
                     return@onMethodCall
                 }
-                Log.d(TAG, "calling $from -> $to")
+                Log.d(TAG, "calling")
 
                 accessToken?.let { token ->
                     context?.let { ctx ->
@@ -698,8 +698,7 @@ class TwilioVoicePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamH
                     logEvent("No 'to' provided or invalid type, ignoring.")
                     ""
                 }
-                val paramsStringify = JSONObject(args).toString()
-                Log.d(TAG, "calling with parameters: from: '$from' -> to: '$to', params: $paramsStringify")
+                Log.d(TAG, "calling with parameters")
 
                 accessToken?.let { token ->
                     context?.let { ctx ->
@@ -1295,7 +1294,7 @@ class TwilioVoicePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamH
         }
         val registrationListener: RegistrationListener = object : RegistrationListener {
             override fun onRegistered(accessToken: String, fcmToken: String) {
-                Log.d(TAG, "Successfully registered FCM $fcmToken")
+                Log.d(TAG, "Successfully registered FCM")
             }
 
             override fun onError(
@@ -1326,7 +1325,7 @@ class TwilioVoicePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamH
         fcmToken?.let {
             val unregistrationListener: UnregistrationListener = object : UnregistrationListener {
                 override fun onUnregistered(accessToken: String?, fcmToken: String?) {
-                    Log.d(TAG, "Successfully un-registered FCM $fcmToken")
+                    Log.d(TAG, "Successfully un-registered FCM")
                 }
 
                 override fun onError(
@@ -1343,6 +1342,9 @@ class TwilioVoicePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamH
                 }
             }
             Voice.unregister(accessToken, Voice.RegistrationChannel.FCM, it, unregistrationListener)
+            // Signed out: drop the access token so nothing re-registers or
+            // calls with it (smalltalk_app #2345). Sign-in sets it again.
+            this.accessToken = null
         } ?: {
             Log.e(TAG, "FCM token is null, unable to unregister")
         }
@@ -1855,7 +1857,7 @@ class TwilioVoicePlugin : FlutterPlugin, MethodCallHandler, EventChannel.StreamH
 
                 // TODO(cybex-dev): send to Flutter
 //                logEvents(arrayOf("DTMF", dtmf))
-                Log.d(TAG, "handleBroadcastIntent: DTMF $dtmf")
+                Log.d(TAG, "handleBroadcastIntent: DTMF")
             }
 
             TVNativeCallActions.ACTION_REJECTED -> {
